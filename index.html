@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Değerlendirme</title>
+<!--
+  Kafasanati tıklanır anket sayfası (ADR-044). Hiçbir şey saklamaz, hiçbir yere istek atmaz.
+  Bilgiler bağlantının # kısmında gelir (sunucuya gitmez): s=anket kodu, n=dükkân, w=WhatsApp no, c=kategoriler (|), g=Google yorum.
+  "Gönder" → wa.me ile dükkâna hazır mesaj; tablet bu mesajı okuyup değerlendirmeyi kendisi doldurur.
+  Cevap biçimi src/domain/surveyForm.ts → surveyReplyText ile aynı olmalı.
+-->
+<style>
+  :root { --ink:#141414; --navy:#1C2B45; --gold:#A9822F; --cream:#FAF7F2; --paper:#F3EEE6; --sand:#ECE7DF; --good:#2E7D5B; --ok:#B5651D; --bad:#B3261E; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--paper); color:var(--ink); font: 16px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 560px; margin: 0 auto; padding: 20px 16px 40px; }
+  .card { background:var(--cream); border-radius:24px; padding:22px 18px; box-shadow:0 8px 24px #0000001a; border:1px solid #0000000d; }
+  h1 { font-family: Georgia, "Times New Roman", serif; font-weight:400; font-size:34px; margin:0; text-align:center; }
+  .sub { text-align:center; opacity:.7; margin:4px 0 18px; }
+  .rule { width:56px; height:2px; background:var(--gold); margin:10px auto 16px; border-radius:1px; }
+  .row { margin: 14px 0; }
+  .row b { display:block; margin-bottom:6px; }
+  .opts { display:grid; grid-template-columns: repeat(3, 1fr); gap:6px; }
+  .opts button { padding:12px 4px; border-radius:12px; border:1px solid #0000002a; background:#fff; font-size:15px; color:var(--ink); }
+  .opts button.on[data-v="good"] { background:var(--good); color:#fff; border-color:var(--good); }
+  .opts button.on[data-v="ok"] { background:var(--ok); color:#fff; border-color:var(--ok); }
+  .opts button.on[data-v="improve"] { background:var(--bad); color:#fff; border-color:var(--bad); }
+  textarea { width:100%; min-height:96px; border-radius:12px; border:1px solid #0000002a; padding:10px; font:inherit; background:#fff; }
+  .send { width:100%; margin-top:16px; padding:16px; border:0; border-radius:14px; background:#1F9D57; color:#fff; font-size:18px; font-weight:700; }
+  .send:disabled { opacity:.45; }
+  .note { font-size:12px; opacity:.6; text-align:center; margin-top:10px; }
+  .thanks { text-align:center; display:none; }
+  .thanks a { display:inline-block; margin-top:12px; padding:12px 18px; border-radius:12px; background:var(--gold); color:#fff; text-decoration:none; font-weight:700; }
+  .err { text-align:center; padding:30px 10px; }
+</style>
+</head>
+<body>
+<main>
+  <div class="card" id="app"></div>
+</main>
+<script>
+(function () {
+  var LABELS = { good: 'İyi', ok: 'Orta', improve: 'Geliştirilmeli' };
+  var p = new URLSearchParams(location.hash.slice(1));
+  var code = (p.get('s') || '').toUpperCase(), shop = p.get('n') || '', wa = (p.get('w') || '').replace(/\D/g, '');
+  var cats = (p.get('c') || '').split('|').filter(Boolean), review = p.get('g') || '';
+  var app = document.getElementById('app');
+  var esc = function (s) { return s.replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
+  if (!/^[A-Z0-9]{6}$/.test(code) || !wa || !cats.length) {
+    app.innerHTML = '<div class="err">Bu bağlantı eksik görünüyor. Lütfen mesajdaki bağlantıya yeniden dokunun.</div>';
+    return;
+  }
+  document.title = shop ? shop + ' · Değerlendirme' : 'Değerlendirme';
+  var chosen = {};
+  var html = '<h1>' + esc(shop || 'Değerlendirme') + '</h1><div class="rule"></div>' +
+    '<div class="sub">Bugünkü hizmetimizi nasıl buldunuz? Her konu için birini seçin.</div>';
+  cats.forEach(function (c, i) {
+    html += '<div class="row"><b>' + esc(c) + '</b><div class="opts" data-i="' + i + '">' +
+      ['good', 'ok', 'improve'].map(function (v) { return '<button type="button" data-v="' + v + '">' + LABELS[v] + '</button>'; }).join('') +
+      '</div></div>';
+  });
+  html += '<div class="row"><b>Neyi geliştirebiliriz?</b><textarea id="cm" placeholder="ör. Havlular daha sık değişebilir"></textarea></div>' +
+    '<button class="send" id="send" disabled>WhatsApp ile gönder</button>' +
+    '<div class="note">Cevabınız yalnızca WhatsApp mesajı olarak dükkâna gider. Bu sayfa hiçbir şey kaydetmez.</div>' +
+    '<div class="thanks" id="thanks"><h1 style="font-size:26px">Teşekkürler! 🙏</h1><p>WhatsApp açıldı; “Gönder”e basmanız yeterli.</p>' +
+    (review ? '<p>Memnun kaldıysanız Google’da birkaç kelime yazar mısınız?</p><a href="' + esc(review) + '">⭐ Google’da yorum yaz</a>' : '') + '</div>';
+  app.innerHTML = html;
+  var send = document.getElementById('send'), cm = document.getElementById('cm');
+  var refresh = function () { send.disabled = !Object.keys(chosen).length && !cm.value.trim(); };
+  app.querySelectorAll('.opts').forEach(function (g) {
+    g.addEventListener('click', function (e) {
+      var b = e.target.closest('button'); if (!b) return;
+      var i = +g.getAttribute('data-i'), v = b.getAttribute('data-v');
+      if (chosen[i] === v) { delete chosen[i]; } else { chosen[i] = v; }
+      g.querySelectorAll('button').forEach(function (x) { x.classList.toggle('on', chosen[i] === x.getAttribute('data-v')); });
+      refresh();
+    });
+  });
+  cm.addEventListener('input', refresh);
+  send.addEventListener('click', function () {
+    var lines = ['Anket #' + code];
+    cats.forEach(function (c, i) { if (chosen[i]) lines.push(c + ': ' + LABELS[chosen[i]]); });
+    if (cm.value.trim()) lines.push('Öneri: ' + cm.value.trim());
+    document.getElementById('thanks').style.display = 'block';
+    location.href = 'https://wa.me/' + wa + '?text=' + encodeURIComponent(lines.join('\n'));
+  });
+})();
+</script>
+</body>
+</html>
