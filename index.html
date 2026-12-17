@@ -10,6 +10,8 @@
   Bilgiler bağlantının # kısmında gelir (sunucuya gitmez): s=anket kodu, n=dükkân, w=WhatsApp no, c=kategoriler (|), g=Google yorum.
   "Gönder" → wa.me ile dükkâna hazır mesaj; tablet bu mesajı okuyup değerlendirmeyi kendisi doldurur.
   Cevap biçimi src/domain/surveyForm.ts → surveyReplyText ile aynı olmalı.
+  Randevu onay kipi (ADR-071): t=r, a=randevu kodu, n=dükkân, w=WhatsApp no, d=gün+saat.
+  Cevap biçimi src/domain/apptReply.ts → apptReplyText ("Randevu #KOD: Geliyorum ✅") ile aynı olmalı.
 -->
 <style>
   :root { --ink:#141414; --navy:#1C2B45; --gold:#A9822F; --cream:#FAF7F2; --paper:#F3EEE6; --sand:#ECE7DF; --good:#2E7D5B; --ok:#B5651D; --bad:#B3261E; }
@@ -34,6 +36,9 @@
   .thanks { text-align:center; display:none; }
   .thanks a { display:inline-block; margin-top:12px; padding:12px 18px; border-radius:12px; background:var(--gold); color:#fff; text-decoration:none; font-weight:700; }
   .err { text-align:center; padding:30px 10px; }
+  .when { text-align:center; font-size:22px; font-weight:700; color:var(--navy); margin:4px 0 18px; }
+  .big { display:block; width:100%; margin-top:10px; padding:18px; border:0; border-radius:14px; font-size:19px; font-weight:700; color:#fff; }
+  .big.yes { background:#1F9D57; } .big.change { background:var(--navy); } .big.no { background:var(--bad); }
 </style>
 </head>
 <body>
@@ -48,6 +53,28 @@
   var cats = (p.get('c') || '').split('|').filter(Boolean), review = p.get('g') || '';
   var app = document.getElementById('app');
   var esc = function (s) { return s.replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
+  if (p.get('t') === 'r') {
+    // Randevu onayı: 3 büyük düğme → WhatsApp'ta hazır "Randevu #KOD: …" mesajı
+    var ac = (p.get('a') || '').toUpperCase(), when = p.get('d') || '';
+    if (!/^[A-Z0-9]{6}$/.test(ac) || !wa) {
+      app.innerHTML = '<div class="err">Bu bağlantı eksik görünüyor. Lütfen mesajdaki bağlantıya yeniden dokunun.</div>';
+      return;
+    }
+    var ANS = [['yes', 'Geliyorum ✅'], ['change', 'Saati değiştirmek istiyorum 🔁'], ['no', 'Gelemeyeceğim ❌']];
+    document.title = shop ? shop + ' · Randevu' : 'Randevu';
+    app.innerHTML = '<h1>' + esc(shop || 'Randevu') + '</h1><div class="rule"></div>' +
+      '<div class="sub">Randevunuz</div><div class="when">' + esc(when) + '</div>' +
+      ANS.map(function (a) { return '<button type="button" class="big ' + a[0] + '" data-l="' + esc(a[1]) + '">' + esc(a[1]) + '</button>'; }).join('') +
+      '<div class="note">Dokununca WhatsApp açılır; “Gönder”e basmanız yeterli. Bu sayfa hiçbir şey kaydetmez.</div>' +
+      '<div class="thanks" id="thanks"><h1 style="font-size:26px">Teşekkürler! 🙏</h1><p>WhatsApp açıldı; “Gönder”e basmanız yeterli.</p></div>';
+    app.querySelectorAll('.big').forEach(function (b) {
+      b.addEventListener('click', function () {
+        document.getElementById('thanks').style.display = 'block';
+        location.href = 'https://wa.me/' + wa + '?text=' + encodeURIComponent('Randevu #' + ac + ': ' + b.getAttribute('data-l'));
+      });
+    });
+    return;
+  }
   if (!/^[A-Z0-9]{6}$/.test(code) || !wa || !cats.length) {
     app.innerHTML = '<div class="err">Bu bağlantı eksik görünüyor. Lütfen mesajdaki bağlantıya yeniden dokunun.</div>';
     return;
